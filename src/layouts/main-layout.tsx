@@ -5,6 +5,7 @@ import { BrandMark } from '@/components/brand'
 import { paths } from '@/config/paths'
 import { ConversationList } from '@/features/conversations/components/conversation-list'
 import { useRealtime } from '@/features/conversations/use-realtime'
+import { useUnreadTitle } from '@/features/conversations/use-unread-title'
 import { UserMenu } from '@/features/users/components/user-menu'
 import { cn } from '@/lib/utils'
 
@@ -12,6 +13,7 @@ import { cn } from '@/lib/utils'
 export function MainLayout() {
   const atHome = !!useMatch(paths.home)
   const { isDisconnected } = useRealtime()
+  useUnreadTitle()
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden">
@@ -54,7 +56,7 @@ export function MainLayout() {
         <div className={cn('absolute top-3 right-4 z-10 tablet:block tablet:right-6 desktop:right-10', !atHome && 'hidden')}>
           <UserMenu />
         </div>
-        <main className={cn('min-w-0 flex-1 flex-col bg-muted tablet:flex', atHome ? 'hidden' : 'flex')}>
+        <main className={cn('relative min-w-0 flex-1 flex-col bg-muted tablet:flex', atHome ? 'hidden' : 'flex')}>
           <Outlet />
         </main>
       </div>

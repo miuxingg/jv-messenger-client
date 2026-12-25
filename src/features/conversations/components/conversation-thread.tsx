@@ -20,6 +20,7 @@ import type { Message } from '../types'
 import { MessageComposer } from './message-composer'
 import { MessageEditor } from './message-editor'
 import { MessageLog } from './message-log'
+import { TypingIndicator } from './typing-indicator'
 
 /** Truyền qua state của router: mở ngay tại một tin, hoặc đặt sẵn con trỏ vào ô soạn tin. */
 export type ThreadLocationState = { messageId?: string; focusComposer?: boolean } | null
@@ -99,21 +100,21 @@ export function ConversationThread({ conversationId }: { conversationId: string 
           />
         )}
       </MessageLog>
+      <TypingIndicator conversationId={conversationId} members={detail.data?.members ?? []} />
       <div ref={inputRef} className="shrink-0">
         {editing && <MessageEditor key={editing.id} message={editing} onClose={() => setEditing(null)} />}
         {/* Chỉ ẩn đi khi đang sửa, để không mất tin và tệp đang soạn. */}
-        <div hidden={!!editing}>
-          <MessageComposer
-            target={{ conversationId }}
-            autoFocus={locationState?.focusComposer}
-            replyTo={replyTo}
-            onCancelReply={() => setReplyTo(null)}
-            onSent={() => {
-              setReplyTo(null)
-              logRef.current?.scrollTo({ top: 0 })
-            }}
-          />
-        </div>
+        <MessageComposer
+          target={{ conversationId }}
+          hidden={!!editing}
+          autoFocus={locationState?.focusComposer}
+          replyTo={replyTo}
+          onCancelReply={() => setReplyTo(null)}
+          onSent={() => {
+            setReplyTo(null)
+            logRef.current?.scrollTo({ top: 0 })
+          }}
+        />
       </div>
       <ConfirmDialog
         open={!!deleting}

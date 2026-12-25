@@ -11,6 +11,7 @@ import { session, useSessionId } from '@/lib/session'
 import { addMessage, refreshConversation, removeConversation, replaceMessage } from './cache'
 import { conversationQueries } from './queries'
 import type { Message } from './types'
+import { connectTyping, setTyping, type TypingEvent, type TypingSignal } from './typing'
 
 /** Backend chỉ gửi id, vì mỗi thành viên thấy cuộc trò chuyện một khác. */
 type ConversationEvent = { conversationId: string }
@@ -22,6 +23,11 @@ type ServerEvents = {
   'conversation:created': (event: ConversationEvent) => void
   'conversation:updated': (event: ConversationEvent) => void
   'conversation:left': (event: ConversationEvent) => void
+  'conversation:typing': (event: TypingEvent) => void
+}
+
+type ClientEvents = {
+  typing: (signal: TypingSignal) => void
 }
 
 /** Giữ kết nối socket trong suốt phiên đăng nhập và đưa sự kiện vào cache của React Query. */
@@ -35,7 +41,7 @@ export function useRealtime() {
     if (!sessionId) return
     let isStopped = false
     let retryTimer: ReturnType<typeof setTimeout>
-    const socket: Socket<ServerEvents> = io(env.socketUrl, {
+    const socket: Socket<ServerEvents, ClientEvents> = io(env.socketUrl, {
       // Dạng hàm để mỗi lần kết nối lại đều dùng token mới nhất.
       auth: (send) => send({ token: session.get()?.accessToken }),
     })
@@ -61,6 +67,7 @@ export function useRealtime() {
 
     socket.on('message:created', (message) => {
       addMessage(queryClient, message, queryClient.getQueryData(userQueries.me().queryKey)?.id)
+      setTyping({ conversationId: message.conversationId, userId: message.sender.id, typing: false })
     })
     socket.on('message:updated', (message) => replaceMessage(queryClient, message))
     socket.on('message:deleted', (message) => replaceMessage(queryClient, message))
@@ -75,8 +82,13 @@ export function useRealtime() {
       removeConversation(queryClient, conversationId)
     })
 
+    socket.on('conversation:typing', setTyping)
+    // volatile: đang mất kết nối thì bỏ luôn, không dồn lại để gửi sau.
+    const disconnectTyping = connectTyping((signal) => socket.volatile.emit('typing', signal))
+
     return () => {
       isStopped = true
+      disconnectTyping()
       clearTimeout(retryTimer)
       socket.off()
       socket.disconnect()

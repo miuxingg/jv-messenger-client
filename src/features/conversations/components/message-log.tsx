@@ -2,6 +2,7 @@ import { FileTextIcon } from 'lucide-react'
 import { Fragment, type ReactNode, type Ref } from 'react'
 
 import { UserAvatar } from '@/components/user-avatar'
+import { ImageViewer } from '@/features/attachments/components/image-viewer'
 import type { Attachment } from '@/features/attachments/types'
 import { useAttachment } from '@/features/attachments/use-attachment'
 import { formatDay, formatFileSize, formatTime, isSameDay } from '@/lib/format'
@@ -213,15 +214,20 @@ function AttachmentBubble({ attachment: source, shape, fill }: { attachment: Att
 
   if (attachment.type === 'IMAGE') {
     return (
-      <a href={attachment.url} target="_blank" rel="noreferrer" className={cn('outline-ring focus-visible:outline-3', shape)}>
-        <img
-          src={attachment.thumbnailUrl ?? attachment.url}
-          alt={attachment.fileName}
-          width={attachment.width ?? undefined}
-          height={attachment.height ?? undefined}
-          className={cn('block h-auto max-h-80 w-auto max-w-[min(100%,320px)]', shape)}
-        />
-      </a>
+      <ImageViewer image={attachment}>
+        <button
+          type="button"
+          className={cn('cursor-zoom-in outline-ring focus-visible:outline-3', shape)}
+        >
+          <img
+            src={attachment.thumbnailUrl ?? attachment.url}
+            alt={`Xem ảnh ${attachment.fileName}`}
+            width={attachment.width ?? undefined}
+            height={attachment.height ?? undefined}
+            className={cn('block h-auto max-h-80 w-auto max-w-[min(100%,320px)]', shape)}
+          />
+        </button>
+      </ImageViewer>
     )
   }
   return (
