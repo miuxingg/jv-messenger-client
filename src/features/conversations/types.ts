@@ -38,6 +38,8 @@ export type Member = {
   avatar: string | null
   role: 'OWNER' | 'MEMBER'
   joinedAt: string
+  /** seq của tin mới nhất người này đã xem. */
+  lastReadSeq: number
 }
 
 export type ConversationDetail = { conversation: Conversation; members: Member[] }

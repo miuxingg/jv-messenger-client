@@ -1,5 +1,4 @@
 import { useMutation } from '@tanstack/react-query'
-import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 
 import { randomUuid } from '@/lib/uuid'
@@ -21,16 +20,16 @@ export type StagedFile = {
   error?: string
 }
 
-/** Các tệp đã chọn và đang chờ gửi. Tệp được tải lên ngay khi chọn. */
-export function useStagedFiles() {
-  const [files, setFiles] = useState<StagedFile[]>([])
-  const previews = useRef(new Set<string>())
-  const { mutateAsync: upload } = useMutation({ mutationFn: uploadAttachment, meta: { skipErrorToast: true } })
+/** Thu hồi ảnh xem trước của các tệp không còn dùng nữa. */
+export const releasePreviews = (files: StagedFile[]) =>
+  files.forEach(({ previewUrl }) => previewUrl && URL.revokeObjectURL(previewUrl))
 
-  useEffect(() => {
-    const urls = previews.current
-    return () => urls.forEach((url) => URL.revokeObjectURL(url))
-  }, [])
+/**
+ * Các tệp đã chọn và đang chờ gửi. Tệp được tải lên ngay khi chọn.
+ * setFiles phải gọi được cả khi component đã gỡ, vì tệp có thể tải xong sau đó.
+ */
+export function useStagedFiles(files: StagedFile[], setFiles: (change: (files: StagedFile[]) => StagedFile[]) => void) {
+  const { mutateAsync: upload } = useMutation({ mutationFn: uploadAttachment, meta: { skipErrorToast: true } })
 
   const update = (key: string, patch: Partial<StagedFile>) =>
     setFiles((current) => current.map((file) => (file.key === key ? { ...file, ...patch } : file)))
@@ -49,7 +48,6 @@ export function useStagedFiles() {
 
       const key = randomUuid()
       const previewUrl = isImage ? URL.createObjectURL(file) : undefined
-      if (previewUrl) previews.current.add(previewUrl)
 
       setFiles((current) => [...current, { key, name: file.name, sizeBytes: file.size, previewUrl }])
       upload(file).then(
@@ -59,23 +57,10 @@ export function useStagedFiles() {
     }
   }
 
-  const release = (removed: StagedFile[]) => {
-    for (const { previewUrl } of removed) {
-      if (!previewUrl) continue
-      URL.revokeObjectURL(previewUrl)
-      previews.current.delete(previewUrl)
-    }
-  }
-
   const remove = (key: string) => {
-    release(files.filter((file) => file.key === key))
+    releasePreviews(files.filter((file) => file.key === key))
     setFiles((current) => current.filter((file) => file.key !== key))
   }
 
-  const clear = () => {
-    release(files)
-    setFiles([])
-  }
-
-  return { files, add, remove, clear }
+  return { add, remove }
 }

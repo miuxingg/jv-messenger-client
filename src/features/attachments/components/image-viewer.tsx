@@ -1,15 +1,35 @@
 import { XIcon } from 'lucide-react'
 import { Dialog as DialogPrimitive } from 'radix-ui'
-import { useState, type ReactElement } from 'react'
+import { useEffect, useRef, useState, type ReactElement } from 'react'
+import { useLocation, useNavigate } from 'react-router'
 
 import { Dialog, DialogClose, DialogOverlay, DialogPortal, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Spinner } from '@/components/ui/spinner'
 
 import type { Attachment } from '../types'
 
-/** Bấm vào children (một nút) để xem ảnh cỡ đầy đủ ngay trên trang. Đóng bằng nút X, phím Esc hoặc bấm ra ngoài ảnh. */
+/**
+ * Bấm vào children (một nút) để xem ảnh cỡ đầy đủ ngay trên trang. Đóng bằng nút X, phím Esc hoặc bấm ra ngoài ảnh.
+ * Mở ảnh thêm một bước vào lịch sử, nên nút quay lại của điện thoại chỉ đóng ảnh chứ không rời trang.
+ */
 export function ImageViewer({ image, children }: { image: Attachment; children: ReactElement }) {
-  const [isOpen, setIsOpen] = useState(false)
+  const navigate = useNavigate()
+  const location = useLocation()
+  const state = location.state as { viewingImageId?: string } | null
+  const isOpen = state?.viewingImageId === image.id
+  const isClosing = useRef(false)
+  useEffect(() => {
+    isClosing.current = false
+  }, [isOpen])
+  const setIsOpen = (open: boolean) => {
+    if (open) {
+      void navigate(location, { state: { ...state, viewingImageId: image.id } })
+    } else if (!isClosing.current) {
+      // Lùi lịch sử không xong ngay: đóng hai lần liền sẽ lùi luôn khỏi trang.
+      isClosing.current = true
+      void navigate(-1)
+    }
+  }
   const [isLoading, setIsLoading] = useState(true)
 
   return (

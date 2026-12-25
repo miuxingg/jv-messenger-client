@@ -4,6 +4,6 @@ import { ConversationThread } from '@/features/conversations/components/conversa
 
 export default function ConversationPage() {
   const { conversationId = '' } = useParams()
-  // key: đổi cuộc trò chuyện thì bỏ tin đang soạn và vị trí cuộn cũ.
+  // key: đổi cuộc trò chuyện thì bỏ vị trí cuộn và tin đang sửa của cuộc cũ.
   return <ConversationThread key={conversationId} conversationId={conversationId} />
 }

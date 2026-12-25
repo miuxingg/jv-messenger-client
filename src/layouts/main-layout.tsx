@@ -18,7 +18,7 @@ export function MainLayout() {
   return (
     <div className="flex h-dvh flex-col overflow-hidden">
       {isDisconnected && (
-        <p role="status" className="shrink-0 bg-foreground px-4 py-1.5 text-center text-sm text-white">
+        <p role="status" data-offline-banner className="h-8 shrink-0 truncate bg-foreground px-4 py-1.5 text-center text-sm text-white">
           Mất kết nối trực tiếp, đang thử lại…
         </p>
       )}

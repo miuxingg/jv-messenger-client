@@ -13,7 +13,7 @@ const TITLE = 'DukeTalk'
 export function useUnreadTitle() {
   const isVisible = usePageVisible()
   const openId = useMatch(paths.conversation())?.params.conversationId
-  // Cuộc trò chuyện đang xem sắp được đánh dấu đã đọc: bỏ qua để title không nháy.
+  // Cuộc trò chuyện đang xem đã có số tin mới ngay trên màn hình, hoặc sắp được đánh dấu đã đọc: bỏ qua để title không nháy.
   const readingId = isVisible ? openId : undefined
 
   const { data: hasUnread = false } = useInfiniteQuery({

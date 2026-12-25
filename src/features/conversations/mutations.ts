@@ -4,6 +4,7 @@ import { userQueries } from '@/features/users/queries'
 
 import { conversationsApi, groupsApi, messagesApi } from './api'
 import { addMessage, patchConversation, replaceMessage, setLastRead } from './cache'
+import { getDraftKey } from './drafts'
 import { conversationQueries } from './queries'
 import type { ConversationDetail, Message, MessageTarget, SendMessageInput } from './types'
 
@@ -14,6 +15,10 @@ export function useSendMessage(target: MessageTarget) {
 
   return useMutation({
     mutationFn: (input: SendMessageInput) => messagesApi.send(target, input),
+    // Gửi lần lượt, để các tin gửi liền nhau tới đúng thứ tự.
+    scope: { id: `send:${getDraftKey(target)}` },
+    // Đang mất mạng thì báo lỗi ngay, không treo tin chờ có mạng.
+    networkMode: 'always',
     onSuccess: (message) =>
       addMessage(queryClient, message, queryClient.getQueryData(userQueries.me().queryKey)?.id),
   })

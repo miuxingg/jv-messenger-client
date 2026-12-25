@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
-import { InfoIcon, SearchIcon, type LucideIcon } from 'lucide-react'
-import { useEffect, useRef, useState, type RefObject } from 'react'
+import { ArrowDownIcon, InfoIcon, SearchIcon, type LucideIcon } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { Link, useLocation } from 'react-router'
 
 import { ConfirmDialog } from '@/components/confirm-dialog'
@@ -14,6 +14,7 @@ import { useCurrentUser } from '@/features/users/queries'
 import { usePageVisible } from '@/lib/use-page-visible'
 
 import { getAvatarProps, getTitle } from '../display'
+import { updateDraft, useDraft } from '../drafts'
 import { useDeleteMessage, useMarkRead } from '../mutations'
 import { conversationQueries } from '../queries'
 import type { Message } from '../types'
@@ -24,6 +25,9 @@ import { TypingIndicator } from './typing-indicator'
 
 /** Truyền qua state của router: mở ngay tại một tin, hoặc đặt sẵn con trỏ vào ô soạn tin. */
 export type ThreadLocationState = { messageId?: string; focusComposer?: boolean } | null
+
+/** Còn cách cuối khung chừng này (px) thì vẫn coi là đang ở cuối. */
+const BOTTOM_MARGIN = 40
 
 export function ConversationThread({ conversationId }: { conversationId: string }) {
   const { data: me } = useCurrentUser()
@@ -36,18 +40,25 @@ export function ConversationThread({ conversationId }: { conversationId: string 
   const inputRef = useRef<HTMLDivElement>(null)
   const locationState = useLocation().state as ThreadLocationState
 
-  const [replyTo, setReplyTo] = useState<Message | null>(null)
+  const { replyTo: draftReplyTo } = useDraft(conversationId)
+  const setReplyTo = (message: Message | null) => updateDraft(conversationId, () => ({ replyTo: message }))
   const [editing, setEditing] = useState<Message | null>(null)
   const [deleting, setDeleting] = useState<Message | null>(null)
 
   const conversation = detail.data?.conversation
   const lastSeq = messages.data?.pages[0].items.at(-1)?.seq
   const lastReadSeq = conversation?.lastReadSeq
+  // Đang cuộn lên xem tin cũ thì chưa thấy tin mới, nên chưa tính là đã xem.
+  const [isAtBottom, setIsAtBottom] = useState(!locationState?.messageId)
+  const checkAtBottom = useCallback(() => {
+    // Khung tin xếp ngược (flex-col-reverse): ở cuối là 0, cuộn lên là số âm.
+    if (logRef.current) setIsAtBottom(Math.abs(logRef.current.scrollTop) < BOTTOM_MARGIN)
+  }, [])
   useEffect(() => {
-    if (isVisible && lastSeq !== undefined && lastReadSeq !== undefined && lastSeq > lastReadSeq) markRead(lastSeq)
-  }, [isVisible, lastSeq, lastReadSeq, markRead])
+    if (isVisible && isAtBottom && lastSeq !== undefined && lastReadSeq !== undefined && lastSeq > lastReadSeq) markRead(lastSeq)
+  }, [isVisible, isAtBottom, lastSeq, lastReadSeq, markRead])
 
-  const jumpTo = useJumpToMessage(logRef, messages)
+  const jumpTo = useJumpToMessage(logRef, messages, checkAtBottom)
 
   const failed = [detail, messages].find((query) => query.error && !query.data)
   if (failed?.error) {
@@ -60,6 +71,11 @@ export function ConversationThread({ conversationId }: { conversationId: string 
   }
 
   if (!conversation || !messages.data) return <ThreadSpinner />
+
+  const loadedMessages = messages.data.pages.toReversed().flatMap((page) => page.items)
+  // Lấy bản mới nhất của tin đang trả lời: tin có thể vừa được sửa, hoặc bị xoá thì không trả lời được nữa.
+  const latestReplyTo = loadedMessages.find((message) => message.id === draftReplyTo?.id) ?? draftReplyTo
+  const replyTo = latestReplyTo?.deletedAt ? null : latestReplyTo
 
   return (
     <>
@@ -77,10 +93,12 @@ export function ConversationThread({ conversationId }: { conversationId: string 
       />
       <MessageLog
         ref={logRef}
-        messages={messages.data.pages.toReversed().flatMap((page) => page.items)}
+        messages={loadedMessages}
         myId={me?.id}
+        readers={detail.data?.members.filter((member) => member.userId !== me?.id) ?? []}
         showSenderName={conversation.type === 'GROUP'}
         onJump={jumpTo}
+        onScroll={checkAtBottom}
         handlers={{
           onReply: (message) => {
             setEditing(null)
@@ -100,6 +118,12 @@ export function ConversationThread({ conversationId }: { conversationId: string 
           />
         )}
       </MessageLog>
+      {!isAtBottom && conversation.unreadCount > 0 && (
+        <NewMessagesButton
+          count={conversation.unreadCount}
+          onClick={() => logRef.current?.scrollTo({ top: 0, behavior: 'smooth' })}
+        />
+      )}
       <TypingIndicator conversationId={conversationId} members={detail.data?.members ?? []} />
       <div ref={inputRef} className="shrink-0">
         {editing && <MessageEditor key={editing.id} message={editing} onClose={() => setEditing(null)} />}
@@ -110,10 +134,7 @@ export function ConversationThread({ conversationId }: { conversationId: string 
           autoFocus={locationState?.focusComposer}
           replyTo={replyTo}
           onCancelReply={() => setReplyTo(null)}
-          onSent={() => {
-            setReplyTo(null)
-            logRef.current?.scrollTo({ top: 0 })
-          }}
+          onSent={() => logRef.current?.scrollTo({ top: 0 })}
         />
       </div>
       <ConfirmDialog
@@ -126,7 +147,6 @@ export function ConversationThread({ conversationId }: { conversationId: string 
           if (!deleting) return
           deleteMessage.mutate(deleting)
           if (editing?.id === deleting.id) setEditing(null)
-          if (replyTo?.id === deleting.id) setReplyTo(null)
         }}
       />
     </>
@@ -145,6 +165,7 @@ type MessagesQuery = {
 function useJumpToMessage(
   logRef: RefObject<HTMLDivElement | null>,
   { data, hasNextPage, isFetching, isFetchNextPageError, fetchNextPage }: MessagesQuery,
+  onJumped: () => void,
 ) {
   const state = useLocation().state as ThreadLocationState
   const [targetId, setTargetId] = useState(state?.messageId)
@@ -154,14 +175,31 @@ function useJumpToMessage(
     const row = logRef.current?.querySelector(`[data-message-id="${CSS.escape(targetId)}"]`)
     if (row) {
       row.scrollIntoView({ block: 'center' })
+      onJumped() // tin đã nằm sẵn trong khung thì không có sự kiện cuộn
       const flash = row.animate({ backgroundColor: ['var(--primary-soft)', 'transparent'] }, 1500)
       flash.onfinish = () => setTargetId(undefined)
     } else if (hasNextPage && !isFetching && !isFetchNextPageError) {
       fetchNextPage()
     }
-  }, [targetId, data, hasNextPage, isFetching, isFetchNextPageError, fetchNextPage, logRef])
+  }, [targetId, data, hasNextPage, isFetching, isFetchNextPageError, fetchNextPage, logRef, onJumped])
 
   return setTargetId
+}
+
+/** Nổi trên cuối khung tin, nên lúc hiện hay ẩn không làm xê dịch các tin. */
+function NewMessagesButton({ count, onClick }: { count: number; onClick: () => void }) {
+  return (
+    <div className="relative shrink-0">
+      <button
+        type="button"
+        onClick={onClick}
+        className="absolute bottom-7 left-1/2 flex h-10 -translate-x-1/2 cursor-pointer items-center gap-1.5 rounded-full bg-foreground px-4 text-sm font-semibold whitespace-nowrap text-white shadow-md outline-offset-2 outline-ring focus-visible:outline-3"
+      >
+        {count > 99 ? '99+' : count} tin nhắn mới
+        <ArrowDownIcon className="size-4" />
+      </button>
+    </div>
+  )
 }
 
 function HeaderLink({ icon: Icon, label, to }: { icon: LucideIcon; label: string; to: string }) {

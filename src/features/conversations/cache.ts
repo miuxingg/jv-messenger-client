@@ -56,6 +56,9 @@ export function addMessage(queryClient: QueryClient, message: Message, myId: str
   })
   if (needsRefetch) void queryClient.invalidateQueries({ queryKey })
 
+  // Người gửi được tính là đã xem tới tin của mình, backend không báo riêng.
+  setMemberRead(queryClient, conversationId, message.sender.id, seq)
+
   const found = patchConversation(queryClient, conversationId, (conversation) => {
     if (conversation.lastMessage && conversation.lastMessage.seq >= seq) return conversation
     const lastReadSeq = message.sender.id === myId ? seq : conversation.lastReadSeq
@@ -92,6 +95,22 @@ export function setLastRead(queryClient: QueryClient, conversationId: string, se
     const lastSeq = conversation.lastReadSeq + conversation.unreadCount
     return { ...conversation, lastReadSeq: seq, unreadCount: Math.max(0, lastSeq - seq) }
   })
+}
+
+/** Một thành viên đã xem tới tin có số thứ tự seq. Các lần báo có thể tới không đúng thứ tự. */
+export function setMemberRead(queryClient: QueryClient, conversationId: string, userId: string, seq: number) {
+  const { queryKey } = conversationQueries.detail(conversationId)
+  // Đang tải lại thì response có thể cũ hơn sự kiện này và ghi đè lên nó.
+  const needsRefetch = queryClient.isFetching({ queryKey }) > 0
+
+  queryClient.setQueryData(queryKey, (data) => {
+    if (!data?.members.some((member) => member.userId === userId && member.lastReadSeq < seq)) return data
+    const members = data.members.map((member) =>
+      member.userId === userId ? { ...member, lastReadSeq: seq } : member,
+    )
+    return { ...data, members }
+  })
+  if (needsRefetch) void queryClient.invalidateQueries({ queryKey })
 }
 
 /** Nhóm vừa được tạo, đổi tên hoặc đổi thành viên. */

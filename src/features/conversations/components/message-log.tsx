@@ -9,8 +9,9 @@ import { formatDay, formatFileSize, formatTime, isSameDay } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
 import { getBody, getSystemText } from '../display'
-import type { Message } from '../types'
+import type { Member, Message } from '../types'
 import { MessageActions, type MessageHandlers } from './message-actions'
+import { ReadReceipts } from './read-receipts'
 
 /** Một bong bóng. Tin có cả chữ và tệp được tách thành nhiều bong bóng liền nhau. */
 type Bubble = { key: string; message: Message; attachment?: Attachment }
@@ -33,13 +34,26 @@ function isSameGroup(a: Bubble | undefined, b: Bubble | undefined) {
   )
 }
 
+/** Xếp mỗi người vào tin mới nhất họ đã xem. Ai xem tới một tin cũ chưa tải thì chưa có mặt. */
+function groupReaders(readers: Member[], messages: Message[]) {
+  const readersByMessageId = new Map<string, Member[]>()
+  for (const reader of readers) {
+    const message = messages.findLast(({ seq }) => seq <= reader.lastReadSeq)
+    if (message) readersByMessageId.set(message.id, [...(readersByMessageId.get(message.id) ?? []), reader])
+  }
+  return readersByMessageId
+}
+
 type MessageLogProps = {
   ref?: Ref<HTMLDivElement>
   messages: Message[]
   myId?: string
+  /** Các thành viên khác, để hiện ai đã xem tới đâu. */
+  readers: Member[]
   showSenderName?: boolean
   handlers: MessageHandlers
   onJump: (messageId: string) => void
+  onScroll?: () => void
   /** Phần trên cùng: tự tải tin cũ khi cuộn tới. */
   children?: ReactNode
 }
@@ -48,19 +62,23 @@ export function MessageLog({
   ref,
   messages,
   myId,
+  readers,
   showSenderName,
   handlers,
   onJump,
+  onScroll,
   children,
 }: MessageLogProps) {
   const messagesById = new Map(messages.map((message) => [message.id, message]))
   const bubbles = messages.flatMap(toBubbles)
+  const readersByMessageId = groupReaders(readers, messages)
 
   return (
     // flex-col-reverse giữ khung ở cuối khi có tin mới, và giữ nguyên vị trí khi tải thêm tin cũ.
     // Tắt overflow-anchor, nếu không trình duyệt sẽ bám theo phần tải thêm ở trên cùng và nhảy lên đầu.
     <div
       ref={ref}
+      onScroll={onScroll}
       role="log"
       aria-label="Tin nhắn"
       tabIndex={0}
@@ -74,6 +92,8 @@ export function MessageLog({
           const isNewDay =
             !previous || !isSameDay(new Date(previous.message.createdAt), new Date(message.createdAt))
           const system = getSystemText(message)
+          const isLastBubble = bubbles[index + 1]?.message.id !== message.id
+          const messageReaders = isLastBubble && readersByMessageId.get(message.id)
 
           return (
             <Fragment key={bubble.key}>
@@ -100,12 +120,13 @@ export function MessageLog({
                     ) : null
                   }
                   actions={
-                    !message.deletedAt && bubbles[index + 1]?.message.id !== message.id ? (
+                    !message.deletedAt && isLastBubble ? (
                       <MessageActions message={message} mine={message.sender.id === myId} {...handlers} />
                     ) : null
                   }
                 />
               )}
+              {messageReaders && <ReadReceipts readers={messageReaders} />}
             </Fragment>
           )
         })}
@@ -217,14 +238,14 @@ function AttachmentBubble({ attachment: source, shape, fill }: { attachment: Att
       <ImageViewer image={attachment}>
         <button
           type="button"
-          className={cn('cursor-zoom-in outline-ring focus-visible:outline-3', shape)}
+          className={cn('max-w-[min(100%,320px)] cursor-zoom-in outline-ring focus-visible:outline-3', shape)}
         >
           <img
             src={attachment.thumbnailUrl ?? attachment.url}
             alt={`Xem ảnh ${attachment.fileName}`}
             width={attachment.width ?? undefined}
             height={attachment.height ?? undefined}
-            className={cn('block h-auto max-h-80 w-auto max-w-[min(100%,320px)]', shape)}
+            className={cn('block h-auto max-h-80 w-auto max-w-full', shape)}
           />
         </button>
       </ImageViewer>
